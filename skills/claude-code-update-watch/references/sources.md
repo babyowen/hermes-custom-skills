@@ -43,7 +43,9 @@
 
 注意：`no longer` 曾被当作破坏性信号，实测误报率极高（大量 `Fixed … are no longer …`），已从标记表移除——只在 `no longer supported/accepts/works` 这类强搭配上算破坏性。
 
-## 5. 本机版本探测顺序（`detect_local_version`）
+## 5. 本机版本探测（备用，**当前周报不使用**）
+
+⚠️ 用户明确要求：判据只看"本周的更新值不值得升"，**不看本机装了什么版本**。因此 `local` / `behind_latest` / `pending[]` 在周报里一律忽略。以下探测逻辑仅为保留能力，只有用户主动问"我这台落后多少"时才用。
 
 1. `command -v claude && claude --version` → 正则取 `x.y.z`
 2. `npm ls -g --depth=0 @anthropic-ai/claude-code --json`（`npm` 与 `~/.hermes/node/bin/npm` 都试）
@@ -51,7 +53,7 @@
 4. `~/.hermes/cache/claude-code-update-watch/local_version.txt`（**跨机覆盖**：用户在别的电脑上用 Claude Code 时，把版本写进去即可）
 5. `--local-version X.Y.Z` 命令行覆盖（优先级最高）
 
-实测这台服务器上没有安装 Claude Code（`not_detected`），此时报告写"本机未检测到安装"，只报官方动态——**不许编造本机版本**。
+实测这台服务器上没有安装 Claude Code（`not_detected`）。**任何情况下都不许编造本机版本号**；周报也不提这件事（铁律 1）。
 
 ## 6. 状态文件与防重复
 
