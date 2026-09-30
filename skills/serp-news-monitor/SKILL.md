@@ -88,7 +88,7 @@ cron 环境里 `$FEISHU_HOME_CHANNEL` 可能未导出（2026-09-21 实测为空�
 |:----|:----|
 | 用新闻 `date` 统计 | 一律按 `fetchdate` |
 | score=NULL 当 0 分 | NULL 单列；0 分可能来自空正文/规则处理，≠模型故障 |
-| 高分与摘要门槛混淆 | 高分=`score>=4`；摘要门槛=`score>=3` |
+| 高分与摘要门槛混淆 | 三个数别混：`d.high`(≥4) 与 `d.summary_line`(≥3) 同口径（全量含官网，各有基线/对比）；`summary_candidates` 是流水线口径（剔官网+正文非空）。改线只改 `scripts/config.json` 的 `high_score_threshold`/`summary_score_threshold` |
 | 摘要缺失率算进官网 | 排除 `sourceapi='官网抓取'` |
 | `sourceapi` 为 NULL 被比较悄悄排除 | 写 `(sourceapi IS NULL OR sourceapi<>'官网抓取')` |
 | 空正文 vs 纯空白 | 分开统计：`content=''` 与 `content<>'' AND TRIM(content)=''` |
