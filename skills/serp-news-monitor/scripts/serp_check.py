@@ -157,7 +157,8 @@ def cmd_stats(cur, cfg, a):
                       FROM {T} WHERE fetchdate BETWEEN %s AND %s""", (start, D))
 
     def blank():
-        return {"total": 0, "high": 0, "summary_line": 0, "score_counts": {}, "null_score": 0, "out_of_range": 0,
+        return {"total": 0, "high": 0, "summary_line": 0, "score_counts": {}, "null_score": 0,
+                "null_no_summary": 0, "null_with_summary": 0, "out_of_range": 0,
                 "regular": 0, "summary_candidates": 0, "summary_missing": 0, "summary_done": 0,
                 "official": 0, "content_empty": 0, "content_blank_only": 0, "sum_score": 0, "scored": 0,
                 "themes": defaultdict(int), "high_themes": defaultdict(int)}
@@ -176,6 +177,11 @@ def cmd_stats(cur, cfg, a):
             b["regular"] += 1
             if r["score"] is None:
                 b["null_score"] += 1
+                # 区分「整条没进模型阶段」(无摘要，历史常态) 与「评分阶段真漏跑」(有摘要)
+                if r["sum_missing"]:
+                    b["null_no_summary"] += 1
+                else:
+                    b["null_with_summary"] += 1
             else:
                 b["score_counts"][str(r["score"])] = b["score_counts"].get(str(r["score"]), 0) + 1
                 b["sum_score"] += r["score"]
@@ -264,6 +270,41 @@ def cmd_stats(cur, cfg, a):
         "extra_unknown": sorted(k for k, v in d_themes.items() if k not in known_themes and v > 0),
     }
 
+    # ---- 主题相关度（2026-10-25 新增）：量化「检索词过宽 → 跑题」 ----
+    rel_cfg = cfg.get("relevance") or {}
+    rel_map = {k: v for k, v in (cfg.get("theme_relevance") or {}).items() if not k.startswith("_")}
+    rel_warn = rel_cfg.get("warn_below", 50)
+    rel_min_rows = rel_cfg.get("min_rows", 20)
+    relevance = {"warn_below_pct": rel_warn, "min_rows": rel_min_rows,
+                 "themes": {}, "low": [], "dropped": []}
+    for k in known_themes:
+        pat = rel_map.get(k)
+        if not pat:
+            continue
+        cur_n = q(cur, f"""SELECT COUNT(*) n,
+                                  SUM(CONCAT(COALESCE(title,''),COALESCE(content,'')) REGEXP %s) hit
+                           FROM {T} WHERE fetchdate=%s AND keyword=%s""", (pat, D, k))[0]
+        base_n = q(cur, f"""SELECT COUNT(*) n,
+                                   SUM(CONCAT(COALESCE(title,''),COALESCE(content,'')) REGEXP %s) hit
+                            FROM {T} WHERE fetchdate BETWEEN %s AND %s AND keyword=%s""",
+                   (pat, start, base_dates[0], k))[0]
+        n_today = cur_n["n"] or 0
+        n_base = base_n["n"] or 0
+        rel_today = round((cur_n["hit"] or 0) / n_today * 100, 1) if n_today else None
+        rel_base = round((base_n["hit"] or 0) / n_base * 100, 1) if n_base else None
+        status = "正常"
+        if n_today >= rel_min_rows and rel_today is not None and rel_today < rel_warn:
+            # 基线也低 = 结构性（不抬档位）；基线正常而当日塌了 = 突然走低（抬 🟡）
+            status = "结构性偏低" if (rel_base is None or rel_base < rel_warn) else "突然走低"
+        relevance["themes"][k] = {"rows": n_today, "relevant": cur_n["hit"] or 0,
+                                  "relevance_pct": rel_today,
+                                  "baseline_rows": n_base, "baseline_relevance_pct": rel_base,
+                                  "status": status}
+        if status == "结构性偏低":
+            relevance["low"].append(k)
+        elif status == "突然走低":
+            relevance["dropped"].append(k)
+
     flags = []
     if d["total"] == 0:
         flags.append({"code": "no_data_today", "level": "attention",
@@ -283,9 +324,36 @@ def cmd_stats(cur, cfg, a):
         flags.append({"code": "total_deviation", "level": "attention", "msg": total_cmp})
     if high_cmp["status"] == "需关注":
         flags.append({"code": "high_deviation", "level": "attention", "msg": high_cmp})
-    if d["null_score"]:
-        flags.append({"code": "unscored_rows", "level": "attention",
-                      "msg": "普通来源有 %d 条 score 为 NULL（未评分）" % d["null_score"]})
+    us_cfg = cfg.get("unscored") or {}
+    us_tol = us_cfg.get("tolerate_no_summary", 5)
+    us_rate = us_cfg.get("warn_rate_pct", 1.0)
+    if d["null_with_summary"]:
+        flags.append({"code": "unscored_with_summary", "level": "attention",
+                      "msg": "有 %d 条已生成摘要但 score 为 NULL（评分阶段疑似漏跑，需查管道）" % d["null_with_summary"]})
+    if d["null_no_summary"] > us_tol:
+        flags.append({"code": "unscored_burst", "level": "attention",
+                      "msg": "未评分且无摘要 %d 条，超过常态上限 %d 条" % (d["null_no_summary"], us_tol)})
+    elif d["null_no_summary"]:
+        flags.append({"code": "unscored_benign", "level": "info",
+                      "msg": "未评分 %d 条（均无摘要＝整条未进模型阶段，历史常态、无回补机制；有正文仍未评分不等于评分故障）"
+                             % d["null_no_summary"]})
+    if d["null_score"] >= 3 and d["regular"] and d["null_score"] / d["regular"] * 100 > us_rate:
+        flags.append({"code": "unscored_rate_high", "level": "attention",
+                      "msg": "未评分占比 %.2f%% 超 %.1f%% 阈值（%d/%d）"
+                             % (d["null_score"] / d["regular"] * 100, us_rate, d["null_score"], d["regular"])})
+    for k in relevance["dropped"]:
+        t = relevance["themes"][k]
+        flags.append({"code": "theme_relevance_drop", "level": "attention",
+                      "msg": "主题[%s] 当日主题相关度仅 %.1f%%（7 日基线 %.1f%%，当日 %d 条）——检索结果走偏，不是当天没新闻"
+                             % (k, t["relevance_pct"], t["baseline_relevance_pct"] or 0, t["rows"])})
+    if relevance["low"]:
+        flags.append({"code": "theme_relevance_structural", "level": "info",
+                      "msg": "结构性跑题（非当日新增，采集侧检索词过宽）：" + "、".join(
+                          "%s 当日相关度 %.1f%%（7 日基线 %.1f%%，%d 条）"
+                          % (k, relevance["themes"][k]["relevance_pct"],
+                             relevance["themes"][k]["baseline_relevance_pct"] or 0,
+                             relevance["themes"][k]["rows"])
+                          for k in relevance["low"])})
     if d["out_of_range"]:
         flags.append({"code": "score_out_of_range", "level": "attention",
                       "msg": "有 %d 条 score 超出 0-5" % d["out_of_range"]})
@@ -315,12 +383,14 @@ def cmd_stats(cur, cfg, a):
               "summary_line": d["summary_line"], "summary_line_threshold": smin,
               "regular": d["regular"], "official": d["official"],
               "score_counts_nonnull": d["score_counts"], "null_score": d["null_score"],
+              "null_no_summary": d["null_no_summary"], "null_with_summary": d["null_with_summary"],
               "out_of_range": d["out_of_range"], "avg_score_regular_excl_null": round(avg_score, 2) if avg_score is not None else None,
               "summary_candidates": d["summary_candidates"], "summary_done": d["summary_done"],
               "summary_missing": d["summary_missing"],
               "content_empty_string_or_null": d["content_empty"], "content_blank_only": d["content_blank_only"]},
         "theme_breakdown": themes,
         "themes": theme_cov,
+        "relevance": relevance,
         "baseline_total_avg": round(avg_total, 1) if avg_total is not None else None,
         "baseline_high_avg": round(avg_high, 1) if avg_high is not None else None,
         "baseline_summary_line_avg": round(avg_sline, 1) if avg_sline is not None else None,
@@ -333,8 +403,9 @@ def cmd_stats(cur, cfg, a):
              % (out["date"], d["total"], d["official"], d["high"],
                 out["baseline_high_avg"], d["summary_line"], out["baseline_summary_line_avg"],
                 total_cmp.get("delta_pct") if total_cmp.get("delta_pct") is not None else "NA"),
-             "评分分布(普通来源,不含NULL):%s | NULL %s | 越界 %s | 均值 %s"
-             % (d["score_counts"], d["null_score"], d["out_of_range"], out["d"]["avg_score_regular_excl_null"]),
+             "评分分布(普通来源,不含NULL):%s | NULL %s（无摘要 %s/有摘要 %s）| 越界 %s | 均值 %s"
+             % (d["score_counts"], d["null_score"], d["null_no_summary"], d["null_with_summary"],
+                d["out_of_range"], out["d"]["avg_score_regular_excl_null"]),
              "摘要候选 %s / 完成 %s / 缺失 %s | 空正文 %s 条、纯空白 %s 条"
              % (d["summary_candidates"], d["summary_done"], d["summary_missing"],
                 d["content_empty"], d["content_blank_only"])]
@@ -347,6 +418,11 @@ def cmd_stats(cur, cfg, a):
     if theme_cov["extra_unknown"]:
         cov_line += " | 🆕 配置外主题: " + "、".join(theme_cov["extra_unknown"])
     lines.append(cov_line)
+    if relevance["themes"]:
+        lines.append("主题相关度(标题+正文命中核心词):" + " | ".join(
+            "%s %.1f%%(%d条%s)" % (k, v["relevance_pct"] or 0, v["rows"],
+                                   "" if v["status"] == "正常" else "·" + v["status"])
+            for k, v in relevance["themes"].items() if v["rows"]))
     for t in themes[:12]:
         lines.append("  主题 %-8s 当日 %4d | 基线日均 %s | 状态 %s" %
                      (t["label"], t["current"], t["baseline_avg"], t["status"]))
