@@ -1,7 +1,7 @@
 ---
 name: active-etf-monitor
 description: "首批18只主动ETF(主动管理ETF)监测日报：募集/成立/上市进度、价格与净值、每日PCF持仓、同业新闻关注点，带结论。触发：主动ETF/主动管理ETF/1589xx/5810xx/主动ETF日报"
-version: 1.0.0
+version: 1.1.0
 metadata:
   hermes:
     tags: [a-stock, etf, active-etf, daily-briefing, feishu, pcf]
@@ -58,10 +58,11 @@ python3 ~/.hermes/skills/active-etf-monitor/scripts/active_etf.py --json holding
 - 列表按涨跌幅排序，给出：代码/简称/价格/涨跌%/成交额/换手；至少覆盖全部已上市产品（当前 18 只，后续批次增长则列前 10 并注明总数）。
 - 结论要回答：**整体是普涨还是分化**（涨跌家数、中位数）；**谁放量**（成交额/换手异常项）；**有无折溢价异常**。用脚本给的数字说话，不做因果猜测。
 
-⑤ **持仓分析 + 结论**（`已上市` 阶段，数据来自 PCF）
-- 每只给出：披露日、证券数、**前 10 大占比**、较前一交易日**新增/剔除/权重变动最大**的 3–5 项。
+⑤ **持仓分析 + 结论**（`已上市` 阶段，数据来自 PCF：`--json holdings`，实现在 `scripts/pcf.py`）
+- 每只给出：披露日、证券数、**前 10 大权重合计**、与上一份快照相比的**新增/剔除/权重变动最大**的 3–5 项（脚本已算 `added/removed/top_weight_changes`，阈值 0.3pp）。
 - 结论要回答：**谁在加仓什么方向**（行业/风格聚类）、**换手节奏**（低换手＝持仓稳、高换手＝大幅调仓）、**是否抱团**（18 只重仓交集）。
 - 与声明策略是否一致（如「红利主动」重仓却全在成长股 → 要指出来）。
+- 口径必须写「申购赎回清单（PCF）口径」：它是服务一级申赎的篮子（含现金替代标志/保证金率），**≠ 完整持仓**。
 
 ⑥ **输出简报 = 你的最终回复**（版式见 `references/report-template.md`，图标化、结论前置、≤20 行）
 - **正文直接作为最终回复**，由系统按 job 的 `deliver` 投递**一次**；**不要调 lark-cli 再推一遍**（会收到两条）。
@@ -86,6 +87,10 @@ python3 ~/.hermes/skills/active-etf-monitor/scripts/active_etf.py --json holding
 | PCF 当成完整持仓 | 口径写「申购赎回清单（PCF）口径」，并提示现金替代/现金差额的存在 |
 | 拿 PCF 前的旧持仓当当日 | 每份报告标注披露日；披露日 ≠ 业务日期时写明 |
 | 交易所栏目改版/接口失效 | 见 `references/sources.md` 的备用路径；取不到就报「持仓源受阻」，不猜 |
+| **上交所接口只给最新一个交易日**（忽略日期参数） | 沪市 PCF **每交易日抓一次并落盘归档**，否则历史永久丢失；脚本已自动存 `~/.hermes/cache/active-etf/pcf/<code>/<交易日>.json` |
+| 深交所接口返回 50x 维护页 | URL **必须带 `/data`**（`/api/report/ShowReport/data?...`），且 `txtStart`/`txtEnd` 必填、`CATALOGID=sgshqd` |
+| 深交所 PCF 文件乱码 | 定宽文本是 **GBK**，必须 `decode("gbk")`；不要当 UTF-8 读 |
+| 未上市产品 PCF 取不到就报故障 | 沪 `result=[]`／深 `recordcount=0` = 正常态（未上市），不告警 |
 | 主动ETF 与被动 ETF 混谈管理费/换手 | 主动 ETF 管理费 1.0%/年（±0.2）量级，别拿 ETF 平均费率类比 |
 
 ## 数据与文件
@@ -100,3 +105,4 @@ python3 ~/.hermes/skills/active-etf-monitor/scripts/active_etf.py --json holding
 
 ## cron
 **工作日 17:30（北京时间）**，`30 17 * * 1-5`：收盘后 2.5 小时，当日行情/新闻已定型，交易所当日 PCF（上午 8:30 披露）也已在手；与既有 job（16:00 A股日报、18:00 银行AI、20:00 热榜）互不重叠。
+⚠️ **别把这个 job 挪到周末/长假或改成非每日**：上交所接口只保留最新一个交易日，**漏跑一天＝那天沪市持仓永久丢失**（深市可从 `reporttxt` 回补，沪市不能）。
