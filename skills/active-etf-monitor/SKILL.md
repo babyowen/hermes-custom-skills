@@ -105,4 +105,5 @@ python3 ~/.hermes/skills/active-etf-monitor/scripts/active_etf.py --json holding
 
 ## cron
 **工作日 17:30（北京时间）**，`30 17 * * 1-5`：收盘后 2.5 小时，当日行情/新闻已定型，交易所当日 PCF（上午 8:30 披露）也已在手；与既有 job（16:00 A股日报、18:00 银行AI、20:00 热榜）互不重叠。
+装配：技能本体在 `~/hermes-custom/skills/active-etf-monitor`（symlink 进 `~/.hermes/skills/`，入 git）+ 物理 shim `~/.hermes/scripts/active_etf_monitor.py`（转调技能脚本并裁剪 JSON；cron 的 `script` 字段拒绝绝对路径与 symlink，所以 shim 必须是实体文件）+ job `2c97626443df`（`skills=[active-etf-monitor]`、`deliver=origin`）。改脚本逻辑后要实跑一次 cron 看真实报告。
 ⚠️ **别把这个 job 挪到周末/长假或改成非每日**：上交所接口只保留最新一个交易日，**漏跑一天＝那天沪市持仓永久丢失**（深市可从 `reporttxt` 回补，沪市不能）。

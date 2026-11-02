@@ -55,6 +55,7 @@ description: "智能追踪全网热点，自动分析热点趋势、跨平台关
   → 输出 JSON 的 `new[]` 才能进候选，`duplicates[]` 本期弃用（同一件事早晚不重复报）
 - **报告发出后登记**：
   `python3 ~/.hermes/skills/hotlist-analyzer/scripts/hotlist_dedupe.py --mark /tmp/hot_reported.json`
+  ⚠️ `--check`/`--mark` 的输入**必须是纯 JSON 数组**（`["标题1","标题2"]`）。写成对象包裹（如 `{"reported":[…]}`）脚本不报错但 `marked: 0`（静默失效，本期条目不进状态 → 下期会重复报）。登记后确认 `marked` 数量 = 本期条目数
 - 脚本失败（exit 1）**不阻塞出报**：按未去重处理并在报告里标注 ⚠️ 降级
 
 ### 搜索链路（全部免费）

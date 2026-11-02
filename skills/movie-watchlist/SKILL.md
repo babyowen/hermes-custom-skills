@@ -108,6 +108,7 @@ echo '{"fields":{"电影名称":"片名(2025)","评分":8.5,"类型":"剧情","�
 - **POST 看 `ok:true`、GET 看 `code:0`**；入库后重新 GET 核对总数，否则重复入库
 - **GET 快照必须校验新鲜度**（mtime > 本轮开始），否则误读旧快照导致查重失效
 - **`needs_refresh` ≠ 不可用**：token 状态显示 needs_refresh 时下一次 user API 调用会自动刷新，先试一次 GET
+- **refresh_token 过期 = cron 无法自愈**：报 `refresh_token expired ... clearing` → `auth status` 里 user=missing、bot 虽 ready 但无 `bitable:*` scope（99991672）。此时不要重试报错刷屏，直接按 Step 5 落 `movies_pending_YYYYMMDD.json` 并报告，同时提示用户跑一次 `lark-cli auth login --domain base`（device flow 需人点确认，cron 里 10 分钟就失效）
 - **豆瓣 subject 页全站 JS 渲染**：web_extract 只返回「载入中」→ 用方法 A（接口）；实在要摘要就搜 m.douban 快照或影人作品列表页
 - **第三方站标注的「豆瓣评分」常是假的**（vueup.cc 一类，光有分数没有评价人数）→ 交叉验证，以接口/带评价人数的快照为准；影视站的「网友评分/小编评分」一律不是豆瓣分
 - **营销号/AI 文章会虚构电影**（如《星际穿越2：星尘彼岸》），豆瓣查无此片 → 跳过

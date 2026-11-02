@@ -45,7 +45,7 @@ metadata:
 | "帮我打卡：锻炼身体" | `dida_write.py checkin --habit 锻炼身体`（默认今天；`--date 昨天` 补卡） |
 | "删掉 X" | **先问一句**"确认删除 X？"→ 得到确认后 `dida_write.py delete-task --title X --yes` |
 
-清单/习惯一律用**名字**给，脚本负责解析成 ID：精确匹配优先，其次包含匹配；歧义时报出候选清单并 `exit 1`（别自己猜）。无 `--project` 时进收件箱。
+清单/习惯一律用**名字**给，脚本负责解析成 ID：精确匹配优先，其次包含匹配；歧义时报出候选清单并 `exit 1`（别自己猜）。**`add-task` 必须给 `--project`**：本账号 CLI 的 `task create` 强制要求清单 ID，且 `project list` 里没有 inbox（实测传 `inbox`/省略都报错）。用户没说清单时，按内容选一个已有的（论文/技术→📟编程想法，正经事→💻工作，报销→💰报销），建完在回复里点明清单名并加一句「要换清单说一声」。
 
 ## 命令速查
 
@@ -126,6 +126,8 @@ delete-task --title 关键词 | --task-id ID --yes      # 不带 --yes 直接拒
 | 10 | 用系统 `python3` 跑脚本报缺依赖 | 本技能两个脚本只用标准库，系统 `python3` 就能跑（实测通过） |
 | 11 | 打卡只发 `--stamp`，回读只看"有记录"就报成功 | 空壳记录 `status=null/time=null`，APP 里仍显示未打卡；必须 `--time` + `--status 2`，回读判据也是 `status==2`（交叉验证：`habit list` 的 `totalCheckIns` 应 +1） |
 | 12 | 用内联 `python3 -c "…"` 跑临时核对（带引号+管道） | 会被审批拦截并超时 BLOCKED；核对写成 `~/.hermes/cache/xxx.py` 再跑 |
+| 13 | `add-task` 不给 `--project`（以为会进收件箱） | 报 `required option '--project <projectId>'`；`project list` 里没有 inbox，`--project inbox` 也被拒。必须传已有清单名（见上文清单选择规则） |
+| 14 | 直接 `~/.hermes/skills/dida/scripts/dida_write.py` 执行 | 报 Permission denied（脚本无 x 位）；用 `python3 <路径>` 调 |
 
 ## 相关文件
 
