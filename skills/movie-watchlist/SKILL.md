@@ -97,7 +97,7 @@ echo '{"fields":{"电影名称":"片名(2025)","评分":8.5,"类型":"剧情","�
 ### Step 5：入库
 - 逐条 POST，`fields` 键名；年份/评分传数字；简介禁用中文双引号
 - 判定 `ok is True or code==0`；**入库后重新 GET 核对总数**
-- 授权失效时把 10 条完整字段写入 `~/.hermes/hermes-agent/movies_pending_YYYYMMDD.json`，本周只报告
+- 授权失效时把完整字段写入 `~/.hermes/hermes-agent/movies_pending_YYYYMMDD.json`，本周只报告；**若上周已有未入库 pending，合并进本周文件并把旧文件改名 `.json.merged`**（见 references 2.1）
 
 ### Step 6：报告
 - 新增片单（片名/评分/类型/地区/年份/导演/简介/豆瓣链接）+ 全表汇总（总数、未下载/已下载、未看/已看），决策优先、≤20 行扫读
