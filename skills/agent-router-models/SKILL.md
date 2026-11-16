@@ -28,10 +28,7 @@ metadata:
 ① 数据由 cron 的 `script` 字段自动注入（薄包装 `~/.hermes/scripts/agent_router_models.py`），**agent 不需要再跑脚本**。
    手动补跑：`python3 ~/.hermes/scripts/agent_router_models.py`（JSON 直接进终端）。
 ② 读注入 JSON 的 `verdict` 决定报告口径（见下方判断表）；`_run_failed: true` 走「监测受阻」口径。
-③ **交叉核对在用模型**（决策关键），三步，顺序不能换：
-   a. **先取全量 id 清单**：注入 JSON 里只有 `added/removed/changed` 与计数，**没有全量 id**。清单从 JSON 的 `snapshot_path` 字段拿：用 `read_file` 打开那个快照文件，`models` 的 key 就是全量 id（大小写原样）。**不许**用「不在 removed 里就算在架」倒推——`changed` 里也可能出现同名条目。
-   b. **再读配置**：用 `read_file` 打开 `~/.hermes/config.yaml`，取 `model.default`、`model.provider`、`fallback_providers`，**以及辅助模型**：`auxiliary.vision` 与 `auxiliary.approval` 的 `provider` + `model`（provider 不是 agent-router 的跳过，不进本网关清单）。
-   c. **逐个精确比对**（大小写敏感）：主模型、每个 fallback、每个辅助模型各判一次在架 / 不在架，报告里各有交代，不许只核主模型。
+③ **交叉核对在用模型**（决策关键）：用 **`read_file` 工具**读 `~/.hermes/config.yaml`，取 `model.default` / `model.provider` 与 `fallback_providers`，把模型名与清单里的 id 精确比对。
    - ⛔ cron 里**禁止 `execute_code`，也禁止 shell 管道**（`cat … | python3`、terminal 里解析 YAML）：无人在场审批，会被安全策略直接拦掉（实测 BLOCKED），白烧一轮。`read_file` 读出来肉眼比对就够。
    - 都在架 → 一行 ✅ 带过；有下线项 → 🔴 置顶，写明「哪个、配置里在哪、建议换哪个在架模型」，只给建议不改配置。
 ④ 按 `references/report-template.md` 输出（图标化、≤15 行、结论前置）。
