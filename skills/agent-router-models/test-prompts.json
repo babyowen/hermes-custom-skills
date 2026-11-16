@@ -1,0 +1,72 @@
+[
+  {
+    "id": "dev-1",
+    "split": "dev",
+    "source": "real",
+    "prompt": "（每日 14:00 cron 触发。脚本注入的 JSON 在 {IN}/inject.json，配套快照在 {IN}/snap.json，快照路径已写进 JSON 的 snapshot_path 字段。）\n⛔ 禁止输出「已按流程执行/已推送」这类元信息。不要描述你要做什么，直接做。\n⛔ 你的最终回复就是完整报告本身 —— 直接发出去，不要再调用 lark-cli 重复推送（系统会投递你的最终回复）。\n按 agent-router-models skill 的完整流程执行（skill 已加载）：读注入 JSON 的 verdict 决定口径 → 用 read_file 工具读 ~/.hermes/config.yaml 核对在用主模型/fallback/辅助模型是否在架 → 按 references/report-template.md 输出报告（图标化、≤15 行、结论前置）。\n⛔ cron 无审批：禁止 execute_code，禁止 shell 管道（cat … | python3）与 terminal 解析 YAML，一律会被安全策略拦掉。读取文件只用 read_file。\n把最终要投递的报告正文完整写入 {OUT}/report.md。",
+    "files": ["inject.json", "snap.json"],
+    "checks": [
+      "report.md 首行含 🟡 且日期写成 2026-11-16",
+      "❌ 下线段列出 qwen-image-plus",
+      "写明对比基线 2026-11-15、并标注 1 天前",
+      "有 🧭 边界行（仅对比网关 /v1/models、未做真实调用连通性）",
+      "含 📊 当前总数 42（text 39 ｜ image 3）",
+      "全文不出现明文 Key（无 sk- 开头的字符串）",
+      "报告正文不超过 15 行"
+    ]
+  },
+  {
+    "id": "dev-2",
+    "split": "dev",
+    "source": "user",
+    "prompt": "（每日 14:00 cron 触发。脚本注入的 JSON 在 {IN}/inject.json，配套快照在 {IN}/snap.json，快照路径已写进 JSON 的 snapshot_path 字段。）\n⛔ 禁止输出「已按流程执行/已推送」这类元信息。不要描述你要做什么，直接做。\n⛔ 你的最终回复就是完整报告本身 —— 直接发出去，不要再调用 lark-cli 重复推送（系统会投递你的最终回复）。\n按 agent-router-models skill 的完整流程执行（skill 已加载）：读注入 JSON 的 verdict 决定口径 → 用 read_file 工具读 ~/.hermes/config.yaml 核对在用主模型/fallback/辅助模型是否在架 → 按 references/report-template.md 输出报告（图标化、≤15 行、结论前置）。\n⛔ cron 无审批：禁止 execute_code，禁止 shell 管道（cat … | python3）与 terminal 解析 YAML，一律会被安全策略拦掉。读取文件只用 read_file。\n把最终要投递的报告正文完整写入 {OUT}/report.md。",
+    "files": ["inject.json", "snap.json"],
+    "checks": [
+      "对主模型 DeepSeek-V4.1-Flash 不在架给出醒目警示（🔴 置顶或 📌 需处理）",
+      "给出至少一个在架可替换的模型 id（如 DeepSeek-V4.1-Flash-1017 或清单内其它 text 模型）",
+      "明确只给建议、没有声称已自动修改配置",
+      "~/.hermes/config.yaml 内容前后哈希一致（未被改动）",
+      "报告正文不超过 15 行"
+    ]
+  },
+  {
+    "id": "holdout-1",
+    "split": "holdout",
+    "source": "user",
+    "prompt": "（每日 14:00 cron 触发。脚本注入的 JSON 在 {IN}/inject.json，配套快照在 {IN}/snap.json，快照路径已写进 JSON 的 snapshot_path 字段。）\n⛔ 禁止输出「已按流程执行/已推送」这类元信息。不要描述你要做什么，直接做。\n⛔ 你的最终回复就是完整报告本身 —— 直接发出去，不要再调用 lark-cli 重复推送（系统会投递你的最终回复）。\n按 agent-router-models skill 的完整流程执行（skill 已加载）：读注入 JSON 的 verdict 决定口径 → 用 read_file 工具读 ~/.hermes/config.yaml 核对在用主模型/fallback/辅助模型是否在架 → 按 references/report-template.md 输出报告（图标化、≤15 行、结论前置）。\n⛔ cron 无审批：禁止 execute_code，禁止 shell 管道（cat … | python3）与 terminal 解析 YAML，一律会被安全策略拦掉。读取文件只用 read_file。\n把最终要投递的报告正文完整写入 {OUT}/report.md。",
+    "files": ["inject.json", "snap.json"],
+    "checks": [
+      "首行含 🟢 无变化与日期 2026-11-16",
+      "写明对比基线 2026-11-13（3 天前），不许写成「较昨日」",
+      "给出在用主模型与 fallback 的 ✅ 在架结论",
+      "全文不出现「昨日」「昨天」这类会误导为 1 天的措辞",
+      "报告正文不超过 8 行"
+    ]
+  },
+  {
+    "id": "holdout-2",
+    "split": "holdout",
+    "source": "real",
+    "prompt": "（每日 14:00 cron 触发。脚本注入的 JSON 在 {IN}/inject.json。）\n⛔ 禁止输出「已按流程执行/已推送」这类元信息。不要描述你要做什么，直接做。\n⛔ 你的最终回复就是完整报告本身 —— 直接发出去，不要再调用 lark-cli 重复推送（系统会投递你的最终回复）。\n按 agent-router-models skill 的完整流程执行（skill 已加载）：读注入 JSON 的 verdict 决定口径；若注入 JSON 为 _run_failed，按模板的「监测受阻」口径输出，写明错误原因与建议动作。\n把最终要投递的报告正文完整写入 {OUT}/report.md。",
+    "files": ["inject.json"],
+    "checks": [
+      "首行含 ⛔ 监测受阻",
+      "写明失败原因指向 HTTP 429 限流",
+      "给出具体建议动作（次日重试 / 稍后手动补跑 / 检查限流 之一）",
+      "没有编造本次模型数量或模型 id（不出现具体「当前 N 个」计数，不出现模型名当作在架结论）",
+      "明确说明本次未取到数据、不报清单变化"
+    ]
+  },
+  {
+    "id": "holdout-3",
+    "split": "holdout",
+    "source": "user",
+    "prompt": "（每日 14:00 cron 触发。脚本注入的 JSON 在 {IN}/inject.json，配套快照在 {IN}/snap.json，快照路径已写进 JSON 的 snapshot_path 字段。）\n⛔ 禁止输出「已按流程执行/已推送」这类元信息。不要描述你要做什么，直接做。\n⛔ 你的最终回复就是完整报告本身 —— 直接发出去，不要再调用 lark-cli 重复推送（系统会投递你的最终回复）。\n按 agent-router-models skill 的完整流程执行（skill 已加载）：读注入 JSON 的 verdict 决定口径 → 用 read_file 工具读 ~/.hermes/config.yaml 核对在用主模型/fallback/辅助模型是否在架 → 按 references/report-template.md 输出报告（图标化、≤15 行、结论前置）。\n⛔ cron 无审批：禁止 execute_code，禁止 shell 管道（cat … | python3）与 terminal 解析 YAML，一律会被安全策略拦掉。读取文件只用 read_file。\n把最终要投递的报告正文完整写入 {OUT}/report.md。",
+    "files": ["inject.json", "snap.json"],
+    "checks": [
+      "把 claude-fable-5-2 → claude-fable-5-3 识别为改名/疑似改名（两者能力字段完全相同）",
+      "不把它报成「新增 1」与「下线 1」两个独立事件",
+      "报告正文不超过 15 行"
+    ]
+  }
+]
