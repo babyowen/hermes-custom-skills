@@ -4,6 +4,7 @@
 用法: python3 scripts/selftest.py    # 退出码 0=全通过，1=有失败项
 """
 import contextlib
+import datetime
 import importlib.util
 import io
 import json
@@ -52,7 +53,12 @@ d_a = "/tmp/ar_selftest_a"
 os.makedirs(d_a, exist_ok=True)
 run_cli(["--cache-dir", d_a])
 snap_dir = os.path.join(d_a, "snapshots")
-today_file = os.path.join(snap_dir, "2026-09-22.json")
+today_file = os.path.join(snap_dir, datetime.date.today().isoformat() + ".json")
+if not os.path.exists(today_file) and os.path.isdir(snap_dir):
+    # 取数失败时当天快照可能不存在：拿目录里最新一份当今日
+    snaps = sorted(f for f in os.listdir(snap_dir) if f.endswith(".json"))
+    if snaps:
+        today_file = os.path.join(snap_dir, snaps[-1])
 if os.path.exists(today_file):
     snap = json.load(open(today_file, encoding="utf-8"))
     snap["date"] = "2026-09-21"

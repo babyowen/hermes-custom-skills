@@ -177,7 +177,7 @@ def diff(prev_models, cur_models):
                 fields[f] = {"from": a, "to": b, "label": FIELD_CN.get(f, f)}
         if fields:
             changed.append({"id": mid, "fields": fields})
-    unchanged = len(prev_models) - len(added) - len(changed)
+    unchanged = len(prev_models) - len(removed) - len(changed)
     return added, removed, changed, unchanged
 
 
