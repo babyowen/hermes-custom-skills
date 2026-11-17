@@ -37,7 +37,9 @@ credentials:
 
 ## 核验清单（零配额免费源）
 
-脚本的四类缺陷每天都会出现，六项核验每次全跑，约 30 秒：
+脚本的四类缺陷每天都会出现，六项核验每次全跑，约 30 秒。
+
+> 接口编码：**新浪、腾讯是 GBK**，东财是 UTF-8。手跑时 `curl -s --max-time 25 -A "Mozilla/5.0" <url> | iconv -f gbk -t utf-8`；python 里先拿 bytes 再 `decode('gbk', errors='replace')`（用 `text=True` 直接抓会抛 UnicodeDecodeError）。所有接口都要带 UA，否则可能被拒。
 
 | # | 核验项 | 免费源与命令 | 判据 |
 |:--:|:--|:--|:--|
