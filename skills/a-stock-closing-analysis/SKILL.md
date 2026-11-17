@@ -48,7 +48,7 @@ credentials:
 | 3 | **涨停/跌停家数** | `https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=300&sort=fbt:asc&date=YYYYMMDD`（DT 池同路径 `getTopicDTPool`） | `data.qdate` 必须等于当日；`data.tc`=家数。**DT 池带 `sort=fbt:*` 只回 tc、pool 为空，完全不带 sort 直接空响应**——DT 池必须写 `sort=fund:asc`（或 `sort=zdp:asc`）才拿到明细；ZT 池用 `sort=fbt:asc` 正常 |
 | 4 | **5 个指数点位/涨跌幅** | `https://qt.gtimg.cn/q=sh000001,sz399001,sz399006,sh000688,sh000300`（gbk，f3=价 f32=涨跌幅 f4=昨收） | 5 个逐个比；f4 等于昨日收盘即说明该指数回退了 |
 | 5 | **成交额与涨跌家数**（脚本不产出这两行） | `https://push2delay.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=1.000001,0.399001&fields=f2,f3,f6,f104,f105,f106` | f6=成交额（沪深相加）、f104/f105/f106=涨/跌/平。**自己算的报「三市口径」**（沪深 ulist 相加＋北交所，11/17＝1,346:4,162）；媒体多用「沪深两市」口径（同日 1,326:4,119），**引用媒体数字必须标注口径，两者不得混用或错标来源** |
-| 6 | **市盈最低 / 市值最小** | 妙想 CSV 按列排序取极值，或腾讯 `qt.gtimg.cn` 的 f39=PE_TTM、f45=总市值 | PE 用 **TTM** 升序取最小（`PE_D` 是动态PE，会错乱）；市值用**总市值升序**，过滤 `总市值=0.00`（未上市/无行情）与退市股 |
+| 6 | **市盈最低 / 市值最小** | 妙想 CSV 按列排序取极值，或腾讯 `qt.gtimg.cn` 的 f39=PE_TTM、f45=总市值 | PE 用 **TTM** 升序取最小（`PE_D` 是动态PE，会错乱）；市值用**总市值升序**，过滤 `总市值=0.00`（未上市/无行情）与退市股；**市值最小按查询定义排除 ST**（11/17 排除 ST 后为恒合股份 5.65亿；含 ST 则 *ST卓然 0.93亿，两种口径必须写明用哪种） |
 
 **第六项的脚本写法与正确写法：**
 
