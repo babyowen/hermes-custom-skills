@@ -91,6 +91,7 @@ python3 ~/.hermes/skills/active-etf-monitor/scripts/active_etf.py --json holding
 | 深交所接口返回 50x 维护页 | URL **必须带 `/data`**（`/api/report/ShowReport/data?...`），且 `txtStart`/`txtEnd` 必填、`CATALOGID=sgshqd` |
 | 深交所 PCF 文件乱码 | 定宽文本是 **GBK**，必须 `decode("gbk")`；不要当 UTF-8 读 |
 | 未上市产品 PCF 取不到就报故障 | 沪 `result=[]`／深 `recordcount=0` = 正常态（未上市），不告警 |
+| cron 注入 JSON 的 `holdings` 变成 `{"error":"KeyError: slice(None, 8, None)"}` | 物理 shim（`~/.hermes/scripts/active_etf_monitor.py`）的 `compact_holdings` 对 `changes` 按 list 切片，而 `diff_snapshots` 返回 **dict** → 整块 holdings 被吞。已修为 dict-aware。修复前可先用当日已落盘快照（`~/.hermes/cache/active-etf/pcf/<code>/<交易日>.json`，内含 `changes`）本地聚合，不必重抓网络 |
 | 主动ETF 与被动 ETF 混谈管理费/换手 | 主动 ETF 管理费 1.0%/年（±0.2）量级，别拿 ETF 平均费率类比 |
 
 ## 数据与文件
