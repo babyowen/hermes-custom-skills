@@ -43,7 +43,7 @@ credentials:
 
 | # | 核验项 | 免费源与命令 | 判据 |
 |:--:|:--|:--|:--|
-| 1 | **各榜单是否回退**（涨幅/跌幅/换手/涨停/跌停/涨>5%/跌>5%） | 读 `~/.hermes/cache/mx_xuangu/output/*.csv` 表头日期，或 `_raw.json` 的字段键 `{2026-11-17}` | 非当日即回退，必须换源或重取 |
+| 1 | **各榜单是否回退**（涨幅/跌幅/换手/涨停/跌停/涨>5%/跌>5%） | 读文件 **mtime** 或 `_raw.json` 的字段键 `{2026-11-17}`；⚠️ **CSV 表头日期是脚本套的当日模板，回退时照样写今天，不可信** | 非当日即回退，必须换源或重取；**涨榜与跌榜常同时回退**（配额耗尽时脚本最后两个调用一起失败），两榜都要查 |
 | 2 | **跌幅榜**（回退最频繁，脚本最后一调用必失败） | `https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num=10&sort=changepercent&asc=1&node=hs_a`（gbk，带 UA） | 新浪 `asc=1` 前五为真值；东财 `push2/api/qt/clist/get?...fid=f3&po=0` 可互校 |
 | 3 | **涨停/跌停家数** | `https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=300&sort=fbt:asc&date=YYYYMMDD`（DT 池同路径 `getTopicDTPool`） | `data.qdate` 必须等于当日；`data.tc`=家数。**DT 池带 `sort=fbt:*` 只回 tc、pool 为空，完全不带 sort 直接空响应**——DT 池必须写 `sort=fund:asc`（或 `sort=zdp:asc`）才拿到明细；ZT 池用 `sort=fbt:asc` 正常 |
 | 4 | **5 个指数点位/涨跌幅** | `https://qt.gtimg.cn/q=sh000001,sz399001,sz399006,sh000688,sh000300`（gbk，f3=价 f32=涨跌幅 f4=昨收） | 5 个逐个比；f4 等于昨日收盘即说明该指数回退了 |
@@ -128,8 +128,9 @@ cap_min = min(valid_cap, key=lambda x: float(_val(x,'TOAL_MARKET_VALUE')))
 
 `run_mx()` 不看返回码，`_find_json()` 在拿不到新文件时**返回最旧的文件且不告警**，于是报告显示数日前数据、脚本 exit 0。累计已 46 次，跌幅榜几乎每个交易日都回退（2026-11-05 那一组连显 12 个交易日）。
 
-**识别**：核对 CSV 表头日期或 `_raw.json` 字段键日期，非当日即回退。
-**处置**：该榜单换免费源（跌幅榜 → 新浪 `asc=1`；家数 → 东财 ZT/DT 池；指数 → 腾讯 f32/f4；成交额与家数 → 东财 ulist）。
+**识别**：核 `_raw.json` 字段键日期或文件 mtime（**别信 CSV 表头**，回退文件的表头仍是当日）。
+**看哪些榜**：跌幅榜几乎每天回退，但**涨幅榜也会回退到前一交易日**，且两个「最大/最小」榜会在配额耗尽时**一起回退** —— 每次 7 个榜单逐一看，不能只看跌幅榜。
+**处置**：该榜单换免费源（跌幅榜 → 新浪 `asc=1`；涨幅榜 → 新浪 `asc=0`，两榜都用腾讯 f32 逐只复核，注意 20CM 股取整后可为 `+20.05%`；家数 → 东财 ZT/DT 池；指数 → 腾讯 f32/f4；成交额与家数 → 东财 ulist）。
 
 ### B. 市盈/市值取行错误
 
@@ -138,6 +139,8 @@ cap_min = min(valid_cap, key=lambda x: float(_val(x,'TOAL_MARKET_VALUE')))
 ### C. 旧闻冒充今日
 
 见「核验清单」新闻类。固定查询词会返回 4–10 月旧闻；必要时改用日期锚定查询。
+
+**同日盘前稿＝昨日复盘（易漏判）**：`date` 字段是当天、但发布时间 07:00–09:00 的稿件（券商晨报、赢家日报、金融工程日报、`A股市场三大指数高开低走…`）写的都是**前一交易日**，不能当今日要闻。**新闻除了核日期，还要核发布时间 ≥15:00**；脚本固定查询每天约只有 3–4 条是收盘后的真当日稿。
 
 ### D. mx-xuangu 字段键含日期后缀 — 禁止硬编码
 
