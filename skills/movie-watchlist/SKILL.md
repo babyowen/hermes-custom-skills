@@ -102,23 +102,16 @@ echo '{"fields":{"电影名称":"片名(2025)","评分":8.5,"类型":"剧情","�
 - **优先尝试 Step 5.5 自愈**，成功就不用等下周，也不要把 5 周积压一直堆下去。
 - 入库一律用 `scripts/insert_movies.py <合并后的json>`：实时 GET → ID+片名双查重 → 逐条 POST → 重新 GET 核对总数。**只传合并后的一个文件**，同时传 pending 和本周文件会把同一部片提两遍（第二次报 SKIP dup，无害但日志噪声）。
 
-### Step 5.5：授权自愈（2026-11-29 实测有效，cron 内可全自动）
+### Step 5.5：授权自愈（2026-11-29 实测，cron 全自动）
 
-user token 丢失时 cron 无法交互登录，但可以**把设备码链接直接发给用户 + 起一个脱离会话的后台脚本替他完成后续**：
+user token 丢失时不要只写 pending 等下同——把 device-flow 链接推给用户，再起一个脱离会话的后台脚本替他完成剩余。
 
-```bash
-cd ~/.hermes/hermes-agent && lark-cli auth login --recommend --no-wait --json > $SCRATCH/device.json   # 取 device_code + verification_url
-python3 -c "import json;d=json.load(open('$SCRATCH/device.json'));print(d['verification_url']);open('$SCRATCH/dc.txt','w').write(d['device_code'])"
-lark-cli auth qrcode "<verification_url>" --output auth_qr.png                                    # 二维码 PNG
-lark-cli im +messages-send --as bot --user-id <user_open_id> --markdown "<链接+说明>"               # bot 身份可发，不需要 user token
-lark-cli im +messages-send --as bot --user-id <user_open_id> --image auth_qr.png
-# 关键：脱离会话的后台自愈（persist_on_release，会话结束也不死）
-terminal(background=true, persist_on_release=true): nohup ./heal.sh "$(cat dc.txt)" &
-```
+1. `lark-cli auth login --recommend --no-wait --json` → 拿 `device_code` + `verification_url`（10 分钟有效，**别重复生成，会作废旧码**）
+2. `lark-cli auth qrcode <url> --output auth_qr.png` 出二维码
+3. `lark-cli im +messages-send --as bot --user-id <open_id> --markdown/--image` 直推飞书（bot 身份不需要 user token）
+4. `terminal(background=true, persist_on_release=true): nohup scripts/heal_auth_and_insert.sh <device_code> &` → 等授权→探测 GET→自动 `insert_movies.py` 入库→bot 回报结果
 
-`scripts/heal_auth_and_insert.sh` 做的事：`auth login --device-code`（阻塞等授权，约 10 分钟窗口）→ 探测 GET 是否 `code==0` → 成功就跑 `insert_movies.py` 入库 → 用 bot 把结果发回飞书。
-实测：10:14 发出链接，用户 10:15 扫码，10:17 跑完（119→160，inserted=41/skipped=13/failed=0，核对总数一致）。
-注意：`--no-wait` 每次重跑都会作废上一个 device_code，只发一次链接就别再重新生成；10 分钟不扫码就过期，过期后本轮只写 pending 并报告。
+实测：发链接 → 用户扫码 → 2 分钟跑完（119→160，inserted=41/skipped=13/failed=0）。细节与失败退路见 references 2.2。
 
 ### Step 6：报告
 - 新增片单（片名/评分/类型/地区/年份/导演/简介/豆瓣链接）+ 全表汇总（总数、未下载/已下载、未看/已看），决策优先、≤20 行扫读
