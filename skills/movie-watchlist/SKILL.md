@@ -73,7 +73,8 @@ echo '{"fields":{"电影名称":"片名(2025)","评分":8.5,"类型":"剧情","�
 ## 每周执行流程
 
 ### Step 1：发现候选
-1. **主力**：`scripts/douban_explore_scan.py --table <表快照> --years 2025,2026 2024,2024` → 输出未入库的 ≥7.5 候选（含 subject ID）。
+1. **主力**：`scripts/douban_explore_scan.py --table <查重基座> --years 2025,2026 2024,2024` → 输出未入库的 ≥7.5 候选（含 subject ID）。
+   ⚠️ 查重基座必须用**最近一次成功 GET 之后的快照**（`feishu_movies_verify*.json`），不要用插入前的旧快照：2026-11-29 用 109 条的旧快照当基座，结果把 10-25 已入库的 5 部（可能的爱/生日快乐/黑球/妥瑞氏与我/东京出租车）又当新片提出来（真正靠入库前实时 GET 才没重复）。
 2. **查漏**：web_extract 抓来源 2（RSSHub 定档片单）+ 来源 3（chart）+ 来源 4（豆列第 1 页），补充当月新片/冷门片。
 3. 年度榜单 / 口碑之作文章只在需要覆盖特定分类（纪录片/恐怖/动画）时再搜。
 
@@ -97,7 +98,27 @@ echo '{"fields":{"电影名称":"片名(2025)","评分":8.5,"类型":"剧情","�
 ### Step 5：入库
 - 逐条 POST，`fields` 键名；年份/评分传数字；简介禁用中文双引号
 - 判定 `ok is True or code==0`；**入库后重新 GET 核对总数**
-- 授权失效时把完整字段写入 `~/.hermes/hermes-agent/movies_pending_YYYYMMDD.json`，本周只报告；**若上周已有未入库 pending，合并进本周文件并把旧文件改名 `.json.merged`**（见 references 2.1）
+- 授权失效时把完整字段写入 `~/.hermes/hermes-agent/movies_pending_YYYYMMDD.json`，本周只报告；**若上周已有未入库 pending，合并进本周文件并把旧文件改名 `.merged`**（见 references 2.1）。合并用 `scripts/merge_pending.py`。
+- **优先尝试 Step 5.5 自愈**，成功就不用等下周，也不要把 5 周积压一直堆下去。
+- 入库一律用 `scripts/insert_movies.py <合并后的json>`：实时 GET → ID+片名双查重 → 逐条 POST → 重新 GET 核对总数。**只传合并后的一个文件**，同时传 pending 和本周文件会把同一部片提两遍（第二次报 SKIP dup，无害但日志噪声）。
+
+### Step 5.5：授权自愈（2026-11-29 实测有效，cron 内可全自动）
+
+user token 丢失时 cron 无法交互登录，但可以**把设备码链接直接发给用户 + 起一个脱离会话的后台脚本替他完成后续**：
+
+```bash
+cd ~/.hermes/hermes-agent && lark-cli auth login --recommend --no-wait --json > $SCRATCH/device.json   # 取 device_code + verification_url
+python3 -c "import json;d=json.load(open('$SCRATCH/device.json'));print(d['verification_url']);open('$SCRATCH/dc.txt','w').write(d['device_code'])"
+lark-cli auth qrcode "<verification_url>" --output auth_qr.png                                    # 二维码 PNG
+lark-cli im +messages-send --as bot --user-id <user_open_id> --markdown "<链接+说明>"               # bot 身份可发，不需要 user token
+lark-cli im +messages-send --as bot --user-id <user_open_id> --image auth_qr.png
+# 关键：脱离会话的后台自愈（persist_on_release，会话结束也不死）
+terminal(background=true, persist_on_release=true): nohup ./heal.sh "$(cat dc.txt)" &
+```
+
+`scripts/heal_auth_and_insert.sh` 做的事：`auth login --device-code`（阻塞等授权，约 10 分钟窗口）→ 探测 GET 是否 `code==0` → 成功就跑 `insert_movies.py` 入库 → 用 bot 把结果发回飞书。
+实测：10:14 发出链接，用户 10:15 扫码，10:17 跑完（119→160，inserted=41/skipped=13/failed=0，核对总数一致）。
+注意：`--no-wait` 每次重跑都会作废上一个 device_code，只发一次链接就别再重新生成；10 分钟不扫码就过期，过期后本轮只写 pending 并报告。
 
 ### Step 6：报告
 - 新增片单（片名/评分/类型/地区/年份/导演/简介/豆瓣链接）+ 全表汇总（总数、未下载/已下载、未看/已看），决策优先、≤20 行扫读
@@ -114,7 +135,9 @@ echo '{"fields":{"电影名称":"片名(2025)","评分":8.5,"类型":"剧情","�
 - **营销号/AI 文章会虚构电影**（如《星际穿越2：星尘彼岸》），豆瓣查无此片 → 跳过
 - **待映片、想看评分不算数**；**开分 ≠ 稳定分**，写「开分X分」的必须回查当前分
 - **年度榜单恐怖片分类常有 <7.5 的片**，不达标即使上榜也不入库
+- **诊断 user token 状态**：`lark-cli auth status` → user `missing` 时 GET/POST 全报 `token_missing`，bot 无 bitable scope（99991672）。但 **user token 仍可用于发 IM**：`lark-cli im +messages-send --as bot` 不需要它，所以「把授权链接推给用户」这条路在 cron 里是通的（见 Step 5.5）。
 - **cron 下 `execute_code` 被安全扫描拒绝** → 逻辑一律写成 `.py` 落盘用 terminal 跑
+- **跨周积压会滚雪球**：2026-10-25 → 11-29 连续 5 周未入库、pending 累计 38 部、每周报告都一样。凡连续第 2 周出现授权问题，就必须走 Step 5.5 自愈，不能只写 pending 了事。
 - 其他细节参阅反例表
 
 ## 反例与黑名单

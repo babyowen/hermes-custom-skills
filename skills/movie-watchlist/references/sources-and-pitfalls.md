@@ -76,3 +76,15 @@ SKILL.md 只留决策骨架；本文件是详细的实测结论、历史实例�
 - 2026-09-13：批量脚本按 `code==0` 判 POST，10 条实际写入却全报 FAIL，重跑多插 8 条 → 按 record_id 删副本恢复。教训：`ok is True or code==0`。
 - 2026-09-20 / 2026-10-04：授权到期整轮阻塞，产出 pending 文件，后续周授权自愈后原样入库成功。
 - 2026-10-25：授权 `needs_refresh` 但 GET 自动刷新成功，10 条入库（109 → 119）。
+- 2026-11-01 ～ 11-29：连续 5 周 user token missing，pending 累计 38 部（每周只写 pending、报告几乎一样）——**这是反例**：第 2 周就该走 2.2 的 bot 推送授权链接自愈。
+- 2026-11-29：自愈成功。bot 发 device-flow 链接+二维码 → 用户扫码 → 脱离会话的后台 `heal.sh` 轮询完成登录 → 自动入库（119 → 160，inserted=41 / skipped=13 / failed=0，AFTER 与 expect 一致），随后再补 4 部本周新片（160 → 164）。
+
+## 2.2 授权自愈（2026-11-29 验证，cron 全自动）
+
+1. `lark-cli auth login --recommend --no-wait --json` 拿 `device_code` + `verification_url`（10 分钟有效；**重复执行会作废旧码**，只发一次）。
+2. `lark-cli auth qrcode <url> --output auth_qr.png` 生成二维码。
+3. `lark-cli im +messages-send --as bot --user-id <open_id> --markdown/--image ...` 直接推到用户飞书（bot 身份不需要 user token）。
+4. `terminal(background=true, persist_on_release=true)` 跑 `scripts/heal_auth_and_insert.sh <device_code>`：它阻塞等授权 → GET 探测 `code==0` → 成功就跑 `insert_movies.py` 入库 → 用 bot 把 BEFORE/AFTER/inserted/SUMMARY 发回飞书。脱离会话，所以 cron 本轮结束也照样跑完。
+5. 本轮收尾照常写/合并 pending（若没扫码成功），并把 `movies_pending_*.json` 改名 `.done` 的时机留到入库成功后。
+
+注意事项：**先合并 pending 再起自愈脚本**（脚本里的文件名要对得上）；`insert_movies.py` 只传**一个**合并文件，传两个会把同一部片提两遍（第二次 SKIP dup，无害但噪声）；本方法靠用户 10 分钟内扫一次码，扫不到就退化为 pending。
